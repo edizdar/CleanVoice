@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CleanVoice — Ses &amp; Video Temizleyici</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="/web/styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand">
+        <img src="/assets/logo.svg" alt="CleanVoice Logo" class="brand-logo" />
+        <div class="brand-text">
+          <div class="brand-title-row">
+            <span class="brand-name">CleanVoice</span>
+            <span class="version-badge" id="versionBadge">v1.2.1</span>
+          </div>
+          <span class="brand-sub" data-i18n="app_tagline">Ses ve video temizleyici</span>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" id="langTrBtn">TR</button>
+          <button type="button" class="lang-btn" id="langEnBtn">EN</button>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="updateBtn" data-i18n="btn_updates">Güncellemeleri Kontrol Et</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="aboutBtn" data-i18n="btn_about">Hakkında</button>
+        <button type="button" class="btn btn-danger-outline btn-sm" id="exitBtn" data-i18n="btn_exit">Çıkış</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="statusBanner" class="banner hidden" role="status" aria-live="polite">
+      <span id="statusBannerText"></span>
+      <a id="statusBannerLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden"></a>
+    </div>
+
+    <!-- Step 1: Upload -->
+    <section class="card">
+      <input type="file" id="fileInput" class="hidden" accept=".mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.wma,.mp4,.mkv,.mov,.avi,.webm,.wmv,.m4v" />
+
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload media file">
+        <img src="/assets/logo.svg" alt="" class="dropzone-icon" />
+        <h2 data-i18n="upload_title">Ses veya video dosyasını buraya bırakın</h2>
+        <p data-i18n="upload_subtitle">veya bilgisayarınızdan seçmek için tıklayın</p>
+        <button type="button" class="btn btn-primary" id="browseBtn" data-i18n="upload_btn">Dosya Seç</button>
+        <div class="dropzone-formats" data-i18n="upload_formats">Desteklenen: MP3, WAV, M4A, AAC, FLAC, OGG, OPUS, MP4, MKV, MOV, AVI, WEBM</div>
+      </div>
+
+      <div id="fileBar" class="file-bar hidden">
+        <div class="file-meta">
+          <div class="file-name" id="fileName"></div>
+          <div class="file-sub" id="fileMeta"></div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="changeFileBtn" data-i18n="change_file">Dosya Değiştir</button>
+      </div>
+    </section>
+
+    <!-- Step 2: Settings -->
+    <section class="card hidden" id="settingsCard">
+      <h3 class="card-title" data-i18n="settings_title">Temizleme Ayarları</h3>
+
+      <div class="preset-row" id="presetRow">
+        <button type="button" class="preset-btn active" data-preset="podcast" data-i18n="preset_podcast">Podcast</button>
+        <button type="button" class="preset-btn" data-preset="youtube" data-i18n="preset_youtube">YouTube</button>
+        <button type="button" class="preset-btn" data-preset="lecture" data-i18n="preset_lecture">Ders / Sunum</button>
+        <button type="button" class="preset-btn" data-preset="aggressive" data-i18n="preset_aggressive">Agresif</button>
+        <button type="button" class="preset-btn" data-preset="gentle" data-i18n="preset_gentle">Hassas</button>
+      </div>
+
+      <div class="settings-grid">
+        <div class="field">
+          <span class="field-label" data-i18n="mode_label">Temizleme Modu</span>
+          <div class="mode-group">
+            <button type="button" class="mode-btn active" id="modeCutBtn" data-i18n="mode_cut">Kes &amp; Birleştir</button>
+            <button type="button" class="mode-btn" id="modeMuteBtn" data-i18n="mode_mute">Sessize Al / Yumuşat</button>
+          </div>
+          <p class="hint" id="modeHint" data-i18n="mode_cut_hint">İstenmeyen bölümler çıkarılır, video/ses senkron kısalır.</p>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="silenceDb">
+            <span data-i18n="silence_db_label">Sessizlik Eşiği</span>
+            <span class="field-value" id="silenceDbVal">-45 dB</span>
+          </label>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input type="range" id="silenceDb" min="-60" max="-18" step="1" value="-45" />
+            <button type="button" class="btn btn-secondary btn-sm" id="autoCalcDbBtn" data-i18n="btn_calc_ai">AI Hesapla</button>
+          </div>
+          <label class="checkbox-row" style="margin-top:4px;">
+            <input type="checkbox" id="autoThreshold" checked />
+            <span data-i18n="auto_threshold_label">Otomatik gürültü tabanı (konuşmayı koru)</span>
+          </label>
+          <label class="checkbox-row" style="margin-top:2px;">
+            <input type="checkbox" id="useVad" checked />
+            <span data-i18n="use_vad_label">Silero VAD ses koruması</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="minSilenceMs">
+            <span data-i18n="min_silence_label">Minimum Duraklama</span>
+            <span class="field-value" id="minSilenceMsVal">700 ms</span>
+          </label>
+          <input type="range" id="minSilenceMs" min="150" max="2000" step="50" value="700" />
+          <label class="field-label" for="minSpeechMs" style="margin-top:6px;">
+            <span data-i18n="min_speech_label">Minimum Konuşma</span>
+            <span class="field-value" id="minSpeechMsVal">250 ms</span>
+          </label>
+          <input type="range" id="minSpeechMs" min="0" max="1000" step="50" value="250" />
+        </div>
+
+        <div class="field">
+          <label class="checkbox-row">
+            <input type="checkbox" id="detectBreaths" checked />
+            <span data-i18n="detect_breaths_label">Nefes seslerini algıla</span>
+          </label>
+          <label class="field-label" for="breathSens">
+            <span data-i18n="breath_sens_label">Nefes Hassasiyeti</span>
+            <span class="field-value" id="breathSensVal">45%</span>
+          </label>
+          <input type="range" id="breathSens" min="0.1" max="1.0" step="0.05" value="0.45" />
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="paddingBeforeMs">
+            <span data-i18n="padding_before_label">Ön Koruma Payı</span>
+            <span class="field-value" id="paddingBeforeMsVal">150 ms</span>
+          </label>
+          <input type="range" id="paddingBeforeMs" min="0" max="400" step="10" value="150" />
+          <label class="field-label" for="paddingAfterMs" style="margin-top:6px;">
+            <span data-i18n="padding_after_label">Arka Koruma Payı</span>
+            <span class="field-value" id="paddingAfterMsVal">200 ms</span>
+          </label>
+          <input type="range" id="paddingAfterMs" min="0" max="400" step="10" value="200" />
+          <label class="checkbox-row" style="margin-top:4px;">
+            <input type="checkbox" id="detectHesitations" />
+            <span data-i18n="detect_hesitations_label">Akustik mırıltı/uzatma algıla</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="crossfadeMs">
+            <span data-i18n="crossfade_label">Geçiş Yumuşatma (Fade)</span>
+            <span class="field-value" id="crossfadeMsVal">25 ms</span>
+          </label>
+          <input type="range" id="crossfadeMs" min="0" max="50" step="5" value="25" />
+
+          <div id="muteGainField" class="hidden">
+            <label class="field-label" for="muteGain">
+              <span data-i18n="mute_gain_label">Sessize Alma Seviyesi</span>
+              <span class="field-value" id="muteGainVal">0%</span>
+            </label>
+            <input type="range" id="muteGain" min="0" max="0.3" step="0.02" value="0" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="outputFormat" data-i18n="output_format_label">Çıktı Formatı</label>
+          <select id="outputFormat"></select>
+          <label class="checkbox-row" style="margin-top:6px;">
+            <input type="checkbox" id="audioPolish" />
+            <span data-i18n="audio_polish_label">Ses İyileştirme (-14 LUFS + 80 Hz filtre)</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- AI Studio Box -->
+      <div class="ai-box">
+        <label class="checkbox-row">
+          <input type="checkbox" id="useAi" checked />
+          <strong data-i18n="ai_toggle_label">AI analizi (ha, hı, he, ııı, eee, tekrar, küfür, altyazı, bölüm)</strong>
+        </label>
+        <p class="hint" id="aiHint" data-i18n="ai_first_run_hint">İlk çalıştırmada seçili model otomatik olarak yerel diske indirilir.</p>
+        <div class="ai-box-grid">
+          <div class="field">
+            <label class="field-label" for="aiModel" data-i18n="ai_model_label">Model</label>
+            <select id="aiModel">
+              <option value="tiny" data-i18n="ai_model_tiny">tiny (En hızlı, ~75 MB)</option>
+              <option value="base" selected data-i18n="ai_model_base">base (Dengeli, ~145 MB)</option>
+              <option value="small" data-i18n="ai_model_small">small (Yüksek doğruluk, ~465 MB)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="aiLanguage" data-i18n="ai_lang_label">Konuşma Dili</label>
+            <select id="aiLanguage">
+              <option value="auto" data-i18n="ai_lang_auto">Otomatik</option>
+              <option value="tr" selected data-i18n="ai_lang_tr">Türkçe</option>
+              <option value="en" data-i18n="ai_lang_en">English</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="customFillers" data-i18n="custom_fillers_label">Özel doldurma kelimeleri (virgülle)</label>
+            <input type="text" id="customFillers" data-i18n-placeholder="custom_fillers_placeholder" placeholder="ör. şey, yani, hani, uhm" />
+          </div>
+        </div>
+
+        <div class="ai-box-grid">
+          <div class="field">
+            <label class="checkbox-row">
+              <input type="checkbox" id="detectRepeats" checked />
+              <span data-i18n="detect_repeats_label">Tekrar / hatalı çekimleri algıla (AutoCut Repeat)</span>
+            </label>
+            <label class="checkbox-row" style="margin-top:6px;">
+              <input type="checkbox" id="detectProfanity" />
+              <span data-i18n="detect_profanity_label">Küfür / argo filtresi (AutoProfanity)</span>
+            </label>
+          </div>
+          <div class="field">
+            <label class="field-label" for="profanityMode" data-i18n="profanity_mode_label">Küfür İşlemi</label>
+            <select id="profanityMode">
+              <option value="bleep" data-i18n="profanity_bleep">Bip Sesi (1000 Hz)</option>
+              <option value="mute" data-i18n="profanity_mute">Sessize Al</option>
+              <option value="cut" data-i18n="profanity_cut">Kes &amp; Çıkar</option>
+            </select>
+          </div>
+          <div class="field">
+            <label class="field-label" for="customProfanity" data-i18n="custom_profanity_label">Özel yasaklı kelimeler (virgülle)</label>
+            <input type="text" id="customProfanity" data-i18n-placeholder="custom_profanity_placeholder" placeholder="ör. yasak1, yasak2" />
+          </div>
+        </div>
+        <div class="field" style="margin-top:10px;">
+          <label class="field-label" for="referenceScript" data-i18n="ref_script_label">Referans Metin (opsiyonel — AutoCut Repeat için)</label>
+          <textarea id="referenceScript" class="ref-script-box" rows="2" data-i18n-placeholder="ref_script_placeholder" placeholder="Senaryo metninizi yapıştırırsanız hatalı başlangıçlar daha doğru ayrılır..."></textarea>
+        </div>
+      </div>
+
+      <!-- Video Studio Box (AutoCut) -->
+      <div class="studio-box hidden" id="videoStudioBox">
+        <div class="studio-box-title" data-i18n="video_studio_title">Video Stüdyo (AutoCut)</div>
+        <div class="settings-grid">
+          <div class="field">
+            <label class="checkbox-row">
+              <input type="checkbox" id="autoZoom" />
+              <span data-i18n="auto_zoom_label">AutoZoom (Otomatik yakınlaştırma)</span>
+            </label>
+            <label class="field-label" for="zoomFactor">
+              <span data-i18n="zoom_factor_label">Yakınlaştırma Oranı</span>
+              <span class="field-value" id="zoomFactorVal">1.15x</span>
+            </label>
+            <input type="range" id="zoomFactor" min="1.08" max="1.30" step="0.01" value="1.15" />
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="aspectRatio" data-i18n="aspect_ratio_label">AutoResize (En-Boy Oranı)</label>
+            <select id="aspectRatio">
+              <option value="original" data-i18n="aspect_original">Orijinal</option>
+              <option value="9:16" data-i18n="aspect_9_16">9:16 (Reels / Shorts / TikTok)</option>
+              <option value="1:1" data-i18n="aspect_1_1">1:1 (Kare)</option>
+              <option value="4:5" data-i18n="aspect_4_5">4:5 (Dikey)</option>
+            </select>
+            <label class="field-label" for="resizeMode" data-i18n="resize_mode_label" style="margin-top:6px;">Sığdırma Modu</label>
+            <select id="resizeMode">
+              <option value="crop" data-i18n="resize_crop">Kırp (Crop)</option>
+              <option value="blur" data-i18n="resize_blur">Bulanık Arka Plan (Blur)</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="checkbox-row">
+              <input type="checkbox" id="burnCaptions" />
+              <span data-i18n="burn_captions_label">Altyazıyı videoya göm (AutoCaptions)</span>
+            </label>
+            <label class="field-label" for="captionStyle" data-i18n="caption_style_label" style="margin-top:6px;">Altyazı Stili</label>
+            <select id="captionStyle">
+              <option value="social" data-i18n="caption_social">Sosyal Medya (Vurgulu)</option>
+              <option value="simple" data-i18n="caption_simple">Klasik Sade</option>
+              <option value="box" data-i18n="caption_box">Kutu Arka Plan</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="action-bar">
+        <button type="button" class="btn btn-primary btn-lg" id="analyzeBtn" data-i18n="btn_analyze">Analiz Et</button>
+        <span class="hint" id="analyzeStatus"></span>
+      </div>
+    </section>
+
+    <!-- Step 3: Waveform & Segment Review -->
+    <section class="card hidden" id="reviewCard">
+      <div class="card-title">
+        <span data-i18n="waveform_title">Dalga Formu ve Tespitler</span>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="selectAllBtn" data-i18n="btn_select_all">Tümünü Seç</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="deselectAllBtn" data-i18n="btn_deselect_all">Tümünü Kaldır</button>
+        </div>
+      </div>
+
+      <div class="waveform-wrap">
+        <canvas id="waveformCanvas" width="1100" height="150"></canvas>
+      </div>
+
+      <audio id="previewAudio" class="hidden" controls preload="metadata" style="width:100%; margin:8px 0;"></audio>
+
+      <div class="legend-row">
+        <div class="legend-items">
+          <span><span class="dot dot-silence"></span><span data-i18n="legend_silence">Sessizlik</span> (<strong id="countSilence">0</strong>)</span>
+          <span><span class="dot dot-breath"></span><span data-i18n="legend_breath">Nefes</span> (<strong id="countBreath">0</strong>)</span>
+          <span><span class="dot dot-filler"></span><span data-i18n="legend_filler">Doldurma</span> (<strong id="countFiller">0</strong>)</span>
+          <span><span class="dot dot-repeat"></span><span data-i18n="legend_repeat">Tekrar</span> (<strong id="countRepeat">0</strong>)</span>
+          <span><span class="dot dot-profanity"></span><span data-i18n="legend_profanity">Küfür</span> (<strong id="countProfanity">0</strong>)</span>
+        </div>
+
+        <div class="filter-pills" id="filterPills">
+          <button type="button" class="pill active" data-filter="all" data-i18n="filter_all">Tümü</button>
+          <button type="button" class="pill" data-filter="silence" data-i18n="type_silence">Sessizlik</button>
+          <button type="button" class="pill" data-filter="breath" data-i18n="type_breath">Nefes</button>
+          <button type="button" class="pill" data-filter="filler" data-i18n="type_filler">Doldurma</button>
+          <button type="button" class="pill" data-filter="repeat" data-i18n="type_repeat">Tekrar</button>
+          <button type="button" class="pill" data-filter="profanity" data-i18n="type_profanity">Küfür</button>
+        </div>
+      </div>
+
+      <div id="segmentList" class="segment-list"></div>
+
+      <div class="action-bar">
+        <button type="button" class="btn btn-primary btn-lg" id="processBtn" data-i18n="btn_process">Temizle ve Dışa Aktar</button>
+      </div>
+
+      <div id="progressWrap" class="progress-wrap hidden">
+        <div class="progress-track">
+          <div class="progress-fill" id="progressFill"></div>
+        </div>
+        <div class="progress-text" id="progressText">0%</div>
+      </div>
+    </section>
+
+    <!-- Interactive Transcript Editor (AutoCut Repeat style) -->
+    <section class="card hidden" id="transcriptCard">
+      <div class="card-title">
+        <span data-i18n="transcript_title">Etkileşimli Metin Editörü</span>
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <input type="text" id="transcriptSearch" class="transcript-search" data-i18n-placeholder="transcript_search_placeholder" placeholder="Metinde ara..." />
+          <label class="checkbox-row" style="font-size:0.8rem;">
+            <input type="checkbox" id="transcriptFlaggedOnly" />
+            <span data-i18n="transcript_flagged_only">Yalnızca işaretliler</span>
+          </label>
+        </div>
+      </div>
+      <p class="hint" style="margin-top:-6px; margin-bottom:10px;" data-i18n="transcript_hint">Normal kelimeye tıklayarak o ana gidin; üstü çizili kelimeye tıklayarak kesmeyi açıp kapatın.</p>
+      <div id="transcriptBody" class="transcript-body"></div>
+    </section>
+
+    <!-- Step 4: Results -->
+    <section class="card hidden" id="resultsCard">
+      <h3 class="card-title" data-i18n="results_title">Temizleme Sonucu</h3>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label" data-i18n="stat_original">Orijinal Süre</div>
+          <div class="stat-value" id="statOriginal">0.0s</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label" data-i18n="stat_cleaned">Yeni Süre</div>
+          <div class="stat-value" id="statCleaned">0.0s</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label" id="statSavedLabel" data-i18n="stat_saved">Kazanılan / Kısaltılan</div>
+          <div class="stat-value" id="statSaved">0.0s (0%)</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label" data-i18n="stat_removed_count">İşlenen Bölüm</div>
+          <div class="stat-value" id="statRemovedCount">0</div>
+        </div>
+      </div>
+
+      <div class="compare-grid" id="compareGrid"></div>
+
+      <div class="export-bar">
+        <a id="downloadLink" class="btn btn-primary btn-lg" href="#" download data-i18n="btn_download">Temizlenmiş Dosyayı İndir</a>
+        <a id="exportSrtLink" class="btn btn-secondary btn-sm" href="#" download data-i18n="btn_export_srt">SRT İndir</a>
+        <a id="exportVttLink" class="btn btn-secondary btn-sm" href="#" download data-i18n="btn_export_vtt">VTT İndir</a>
+        <a id="exportEdlLink" class="btn btn-secondary btn-sm" href="#" download data-i18n="btn_export_edl">Premiere / Resolve EDL</a>
+        <a id="exportFcpxmlLink" class="btn btn-secondary btn-sm" href="#" download data-i18n="btn_export_fcpxml">FCPXML İndir</a>
+      </div>
+    </section>
+
+    <!-- AutoChapters -->
+    <section class="card hidden" id="chaptersCard">
+      <div class="card-title">
+        <span data-i18n="chapters_title">Otomatik Bölümler (AutoChapters)</span>
+        <button type="button" class="btn btn-secondary btn-sm" id="copyChaptersBtn" data-i18n="btn_copy_chapters">Kopyala</button>
+      </div>
+      <textarea id="chaptersText" class="chapters-box" readonly></textarea>
+    </section>
+
+    <!-- AutoViral -->
+    <section class="card hidden" id="viralCard">
+      <h3 class="card-title" data-i18n="viral_title">Viral Klip Önerileri (AutoViral)</h3>
+      <div id="viralList" class="viral-list"></div>
+    </section>
+  </main>
+
+  <footer class="app-footer">
+    <span>CleanVoice <span id="footerVersion">v1.2.1</span></span>
+    <span><strong id="footerAuthor">Erol Dizdar</strong> &middot; <a id="footerUrl" href="https://www.eroldizdar.tr" target="_blank" rel="noopener noreferrer">https://www.eroldizdar.tr</a></span>
+    <span data-i18n="footer_license">MIT Lisansı</span>
+  </footer>
+
+  <!-- About Modal -->
+  <div id="aboutModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="aboutModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <img src="/assets/logo.svg" alt="CleanVoice" class="modal-logo" />
+        <div>
+          <h3 id="aboutModalTitle" data-i18n="about_title">CleanVoice Hakkında</h3>
+          <span class="version-badge" id="aboutVersion">v1.2.1</span>
+        </div>
+      </div>
+      <p style="font-size:0.88rem; color:var(--text-muted); margin:0;" data-i18n="about_desc">
+        Ses ve video kayıtlarındaki gereksiz duraklamaları, nefesleri, düşünme seslerini, tekrar çekimleri ve küfürleri temizleyen; otomatik altyazı, bölüm, viral klip ve Premiere/Resolve dışa aktarma sunan yerel stüdyo aracı.
+      </p>
+      <div class="modal-meta">
+        <span data-i18n="about_version">Sürüm</span><strong id="aboutVersionText">v1.2.1</strong>
+        <span data-i18n="about_developer">Geliştirici</span><strong>Erol Dizdar</strong>
+        <span data-i18n="about_website">Web Sitesi</span><a href="https://www.eroldizdar.tr" target="_blank" rel="noopener noreferrer">https://www.eroldizdar.tr</a>
+        <span data-i18n="about_license">Lisans</span><span>MIT</span>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="modalUpdateBtn" data-i18n="btn_updates">Güncellemeleri Kontrol Et</button>
+        <button type="button" class="btn btn-primary btn-sm" id="closeAboutBtn" data-i18n="btn_close">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/web/i18n.js"></script>
+  <script src="/web/app.js"></script>
+</body>
+</html>

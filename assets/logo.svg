@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="CleanVoice Logo">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#132238"/>
+    </linearGradient>
+    <linearGradient id="waveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#14b8a6"/>
+      <stop offset="55%" stop-color="#06b6d4"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="sparkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#f97316"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bgGrad)" stroke="#1e3a5f" stroke-width="2.5"/>
+  <!-- Clean audio waveform bars -->
+  <rect x="20" y="54" width="8" height="20" rx="4" fill="url(#waveGrad)" opacity="0.9"/>
+  <rect x="33" y="40" width="8" height="48" rx="4" fill="url(#waveGrad)"/>
+  <rect x="46" y="28" width="8" height="72" rx="4" fill="url(#waveGrad)"/>
+  <!-- Trimmed/cleaned gap bar (subtle dashed) -->
+  <rect x="59" y="59" width="8" height="10" rx="3" fill="#475569" opacity="0.55"/>
+  <line x1="63" y1="30" x2="63" y2="98" stroke="#f97316" stroke-width="2" stroke-dasharray="4 4" opacity="0.8"/>
+  <!-- Resumed clean waveform -->
+  <rect x="72" y="34" width="8" height="60" rx="4" fill="url(#waveGrad)"/>
+  <rect x="85" y="46" width="8" height="36" rx="4" fill="url(#waveGrad)"/>
+  <rect x="98" y="55" width="8" height="18" rx="4" fill="url(#waveGrad)" opacity="0.9"/>
+  <!-- Sparkle accent symbolizing purity / clean cut -->
+  <path d="M98 20 L100.8 27.2 L108 30 L100.8 32.8 L98 40 L95.2 32.8 L88 30 L95.2 27.2 Z" fill="url(#sparkGrad)"/>
+</svg>
