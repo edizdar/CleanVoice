@@ -89,8 +89,8 @@ PRESETS: dict[str, dict[str, Any]] = {
         "padding_after_ms": 120,
         "detect_breaths": True,
         "breath_sensitivity": 0.70,
-        "detect_hesitations": False,
-        "hesitation_sensitivity": 0.6,
+        "detect_hesitations": True,
+        "hesitation_sensitivity": 0.70,
         "padding_ms": 90,
         "crossfade_ms": 15,
     },
@@ -330,13 +330,14 @@ class SessionManager:
         report(15, "acoustic_done")
 
         if bool(options.get("use_ai", False)):
-            report(16, "transcribing")
+            report(16, "loading_model")
             words, ai_info = transcribe_words(
                 sess.wav_path,
                 duration=duration,
                 model_size=str(options.get("ai_model", "base")),
                 language=str(options.get("ai_language", "auto")),
                 on_progress=lambda frac: report(16 + int(frac * 78), "transcribing"),
+                on_stage=lambda st: report(16, st),
             )
             if ai_info.get("used"):
                 raw_custom = str(options.get("custom_fillers", "") or "")

@@ -145,6 +145,7 @@
     el("aiHint").textContent = (state.info && !state.info.ai_available) ? t("ai_unavailable") : t("ai_first_run_hint");
 
     updateFileMeta();
+    updateAiModelLabels();
     updatePlayPauseBtn();
     renderInspector();
     renderSegments();
@@ -229,6 +230,18 @@
     el("fileMeta").textContent = `${kindLabel}${extra} · ${t("file_duration")}: ${fmtDurationShort(state.mediaInfo.duration)} · ${state.mediaInfo.sample_rate} Hz`;
   }
 
+  function updateAiModelLabels() {
+    const sel = el("aiModel");
+    if (!sel || !state.info) return;
+    const cached = new Set(Array.isArray(state.info.cached_models) ? state.info.cached_models : []);
+    Array.from(sel.options).forEach((opt) => {
+      const baseKey = `ai_model_${opt.value}`;
+      const baseText = t(baseKey);
+      const tag = cached.has(opt.value) ? t("model_cached_tag") : t("model_download_tag");
+      opt.textContent = `${baseText} ${tag}`;
+    });
+  }
+
   async function loadInfo() {
     try {
       const res = await fetch("/api/info");
@@ -253,6 +266,8 @@
         el("detectProfanity").checked = false;
         el("detectProfanity").disabled = true;
         el("aiHint").textContent = t("ai_unavailable");
+      } else {
+        updateAiModelLabels();
       }
       if (!info.ffmpeg_available) {
         showBanner(errMsg("FFMPEG_NOT_FOUND"), "error");
@@ -330,12 +345,65 @@
     }
   }
 
+  function enforceSkipCuts(media, dur) {
+    const skipOn = Boolean(el("tlSkipCuts") && el("tlSkipCuts").checked);
+    state.skipCuts = skipOn;
+    if (!skipOn || state.seamPreview || dur <= 0 || !media) {
+      if (media && media.muted) media.muted = false;
+      return;
+    }
+    const cur = Number(media.currentTime) || 0;
+    const tl = computeEffectiveTimeline();
+    if (state.mode === "cut") {
+      // Look slightly ahead (45ms) so audio never bleeds before MP4 keyframe seek completes
+      let hit = null;
+      for (let i = 0; i < tl.removed.length; i += 1) {
+        const r = tl.removed[i];
+        if (cur >= r.start - 0.045 && cur < r.end - 0.01) {
+          hit = r;
+          break;
+        }
+      }
+      if (hit) {
+        media.muted = true;
+        if (hit.end >= dur - 0.04) {
+          media.pause();
+          media.currentTime = dur;
+          media.muted = false;
+          return;
+        }
+        if (!media.seeking && (Math.abs(state.lastSkipTarget - hit.end) > 0.02 || cur < hit.end - 0.04)) {
+          state.lastSkipTarget = hit.end;
+          media.currentTime = Math.min(dur, hit.end + 0.01);
+        }
+      } else {
+        if (!media.seeking) {
+          media.muted = false;
+          state.lastSkipTarget = -1;
+        }
+      }
+    } else {
+      media.muted = false;
+      let inCut = false;
+      for (let i = 0; i < tl.removed.length; i += 1) {
+        const r = tl.removed[i];
+        if (cur >= r.start - 0.02 && cur <= r.end) {
+          inCut = true;
+          break;
+        }
+      }
+      const mg = Math.max(0, Math.min(1, Number(el("muteGain").value) || 0));
+      media.volume = inCut ? mg : 1.0;
+    }
+  }
+
   function startPlayheadLoop() {
     stopPlayheadLoop();
     const tick = () => {
       const media = getPreviewMedia();
       if (!media || media.paused || media.ended) {
         stopPlayheadLoop();
+        if (media) media.muted = false;
         updatePlayPauseBtn();
         return;
       }
@@ -344,11 +412,16 @@
 
       if (state.seamPreview) {
         const sp = state.seamPreview;
-        if (!sp.jumped && cur >= sp.jumpFrom - 0.02) {
+        if (!sp.jumped && cur >= sp.jumpFrom - 0.03) {
           sp.jumped = true;
-          media.currentTime = Math.min(dur, sp.jumpTo);
-        } else if (cur >= sp.stopAt) {
+          media.muted = true;
+          media.currentTime = Math.min(dur, sp.jumpTo + 0.01);
+        } else if (sp.jumped && !media.seeking && cur >= sp.jumpTo - 0.01) {
+          media.muted = false;
+        }
+        if (cur >= sp.stopAt) {
           media.pause();
+          media.muted = false;
           state.seamPreview = null;
           updatePlayPauseBtn();
           updateTimeReadout(media.currentTime);
@@ -356,38 +429,8 @@
           drawMinimap();
           return;
         }
-      } else if (state.skipCuts && !media.seeking && dur > 0) {
-        const tl = computeEffectiveTimeline();
-        if (state.mode === "cut") {
-          let skipped = false;
-          for (let i = 0; i < tl.removed.length; i += 1) {
-            const r = tl.removed[i];
-            if (cur >= r.start - 0.015 && cur < r.end - 0.015) {
-              if (r.end >= dur - 0.04) {
-                media.pause();
-                media.currentTime = dur;
-                skipped = true;
-              } else if (Math.abs(state.lastSkipTarget - r.end) > 0.02 || cur < r.end - 0.05) {
-                state.lastSkipTarget = r.end;
-                media.currentTime = Math.min(dur, r.end + 0.005);
-                skipped = true;
-              }
-              break;
-            }
-          }
-          if (!skipped) state.lastSkipTarget = -1;
-        } else {
-          let inCut = false;
-          for (let i = 0; i < tl.removed.length; i += 1) {
-            const r = tl.removed[i];
-            if (cur >= r.start && cur <= r.end) {
-              inCut = true;
-              break;
-            }
-          }
-          const mg = Math.max(0, Math.min(1, Number(el("muteGain").value) || 0));
-          media.volume = inCut ? mg : 1.0;
-        }
+      } else {
+        enforceSkipCuts(media, dur);
       }
 
       if (state.zoom > 1 && dur > 0) {
@@ -801,7 +844,10 @@
           showBanner(errMsg(job.error_code, job.error_detail), "error");
           return;
         }
-        el("analyzeStatus").textContent = `${t("analyzing")} ${Math.min(100, Number(job.progress) || 0)}%`;
+        const pct = Math.min(100, Number(job.progress) || 0);
+        const stageKey = job.stage ? `stage_${job.stage}` : "";
+        const stageLabel = stageKey && t(stageKey) !== stageKey ? t(stageKey) : t("analyzing");
+        el("analyzeStatus").textContent = `${stageLabel} ${pct}%`;
         if (job.state === "done") {
           data = job.result || {};
           break;
@@ -1887,6 +1933,7 @@
         if (m !== getPreviewMedia()) return;
         stopPlayheadLoop();
         m.volume = 1.0;
+        m.muted = false;
         state.seamPreview = null;
         updatePlayPauseBtn();
         updateTimeReadout(m.currentTime);
@@ -1895,8 +1942,16 @@
       };
       m.addEventListener("pause", onStop);
       m.addEventListener("ended", onStop);
+      m.addEventListener("timeupdate", () => {
+        if (m !== getPreviewMedia() || m.paused) return;
+        const dur = (state.mediaInfo && Number(state.mediaInfo.duration)) || 0;
+        enforceSkipCuts(m, dur);
+      });
       m.addEventListener("seeked", () => {
         if (m !== getPreviewMedia()) return;
+        const dur = (state.mediaInfo && Number(state.mediaInfo.duration)) || 0;
+        if (!m.paused) enforceSkipCuts(m, dur);
+        else m.muted = false;
         updateTimeReadout(m.currentTime);
         drawWaveform();
         drawMinimap();
@@ -1992,7 +2047,14 @@
       state.skipCuts = Boolean(el("tlSkipCuts").checked);
       state.lastSkipTarget = -1;
       const media = getPreviewMedia();
-      if (media && !state.skipCuts) media.volume = 1.0;
+      if (media) {
+        if (!state.skipCuts) {
+          media.volume = 1.0;
+          media.muted = false;
+        } else if (!media.paused && state.mediaInfo) {
+          enforceSkipCuts(media, Number(state.mediaInfo.duration) || 0);
+        }
+      }
     });
 
     // Tools, Quick Add, Undo

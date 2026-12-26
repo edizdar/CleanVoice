@@ -620,7 +620,8 @@ def export_cleaned_media(
             }
 
         # Case 3: Jump Cut (Trim & Concat) mode
-        fade_sec = max(0.0, min(0.05, float(crossfade_ms) / 1000.0))
+        # Cap micro-fade at 12ms so seams stay click-free without audible volume dips
+        fade_sec = max(0.0, min(0.012, float(crossfade_ms) / 1000.0))
         src_w, src_h = parse_resolution(media_info.get("resolution"))
         zf = max(1.05, min(1.4, float(zoom_factor)))
 

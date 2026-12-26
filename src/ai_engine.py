@@ -12,8 +12,9 @@ from typing import Any, Callable
 from src.paths import get_models_dir
 
 DEFAULT_FILLERS_TR = [
-    "ha", "hı", "he", "ıı", "ııı", "ee", "eee", "aa", "aaa",
-    "öö", "ööö", "uu", "uuu", "hmm", "hm", "hım", "mmm", "mm", "eh", "ah", "oh",
+    "ha", "hı", "hıı", "hııı", "he", "ıı", "ııı", "ee", "eee", "aa", "aaa",
+    "öö", "ööö", "uu", "uuu", "hmm", "hmmm", "hm", "hım", "hımm", "ıhm", "ıh",
+    "mmm", "mm", "eh", "ehe", "ah", "oh",
 ]
 DEFAULT_FILLERS_EN = [
     "um", "uh", "er", "erm", "uhm", "ah", "eh", "hmm", "hm", "mm", "mmm",
@@ -42,9 +43,28 @@ def is_ai_available() -> bool:
         return False
 
 
+def is_model_cached(model_size: str) -> bool:
+    """Return True if the requested faster-whisper model is already downloaded locally."""
+    size = model_size if model_size in _AVAILABLE_MODELS else "base"
+    repo_dir = get_models_dir() / f"models--Systran--faster-whisper-{size}"
+    snaps_dir = repo_dir / "snapshots"
+    if not snaps_dir.exists():
+        return False
+    for snap in snaps_dir.iterdir():
+        model_bin = snap / "model.bin"
+        if model_bin.exists() and model_bin.stat().st_size > 1_000_000:
+            return True
+    return False
+
+
+def get_cached_models() -> list[str]:
+    """Return list of faster-whisper model sizes already present on disk."""
+    return [m for m in ("tiny", "base", "small") if is_model_cached(m)]
+
+
 def get_ai_status() -> dict[str, Any]:
     with _STATUS_LOCK:
-        return dict(_MODEL_STATUS, available=is_ai_available())
+        return dict(_MODEL_STATUS, available=is_ai_available(), cached_models=get_cached_models())
 
 
 def _set_status(state: str, model: str | None = None, device: str | None = None, message: str = "") -> None:
@@ -85,7 +105,11 @@ def _detect_device() -> tuple[str, str]:
     return "cpu", "int8"
 
 
-def _load_model(model_size: str, force_cpu: bool = False) -> tuple[Any, str]:
+def _load_model(
+    model_size: str,
+    force_cpu: bool = False,
+    on_stage: Callable[[str], None] | None = None,
+) -> tuple[Any, str]:
     size = model_size if model_size in _AVAILABLE_MODELS else "base"
     with _MODEL_LOCK:
         if force_cpu and size in _LOADED_MODELS:
@@ -102,7 +126,15 @@ def _load_model(model_size: str, force_cpu: bool = False) -> tuple[Any, str]:
 
         models_dir = str(get_models_dir())
         device, compute_type = ("cpu", "int8") if force_cpu else _detect_device()
-        _set_status("downloading", size, device)
+        cached = is_model_cached(size)
+        if cached:
+            _set_status("loading", size, device)
+            if on_stage is not None:
+                on_stage("loading_model")
+        else:
+            _set_status("downloading", size, device)
+            if on_stage is not None:
+                on_stage("downloading_model")
 
         try:
             model = WhisperModel(
@@ -141,7 +173,7 @@ def _run_transcribe(
     on_progress: Callable[[float], None] | None = None,
 ) -> tuple[list[dict[str, Any]], Any]:
     lang_arg = None if (not language or language == "auto") else language
-    prompt = "ha, hı, he, ıı, ııı, ee, eee, aa, aaa, öö, hmm, mmm, um, uh, er, ah, erm"
+    prompt = "ha, hı, hıı, hııı, he, ıı, ııı, ee, eee, aa, aaa, öö, hım, hımm, hmm, hmmm, mmm, ıhm, ıh, um, uh, er, ah, erm"
 
     segments_iter, info = model.transcribe(
         str(wav_path),
@@ -196,6 +228,7 @@ def transcribe_words(
     model_size: str = "base",
     language: str = "auto",
     on_progress: Callable[[float], None] | None = None,
+    on_stage: Callable[[str], None] | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Run faster-whisper once with automatic CPU fallback if CUDA fails at runtime."""
     if not is_ai_available():
@@ -204,12 +237,16 @@ def transcribe_words(
     lang_arg = None if (not language or language == "auto") else language
     device = "cpu"
     try:
-        model, device = _load_model(model_size)
+        model, device = _load_model(model_size, on_stage=on_stage)
+        if on_stage is not None:
+            on_stage("transcribing")
         try:
             words, info = _run_transcribe(model, wav_path, duration, language, on_progress)
         except Exception:
             if device == "cuda":
-                model, device = _load_model(model_size, force_cpu=True)
+                model, device = _load_model(model_size, force_cpu=True, on_stage=on_stage)
+                if on_stage is not None:
+                    on_stage("transcribing")
                 words, info = _run_transcribe(model, wav_path, duration, language, on_progress)
             else:
                 raise

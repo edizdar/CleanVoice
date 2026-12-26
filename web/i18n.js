@@ -104,6 +104,13 @@ window.I18N = {
 
     btn_analyze: "Analiz Et",
     analyzing: "Analiz ediliyor...",
+    stage_acoustic: "Sessizlik ve dalga formu analiz ediliyor...",
+    stage_downloading_model: "AI modeli indiriliyor (tek seferlik)...",
+    stage_loading_model: "AI modeli belleğe yükleniyor...",
+    stage_transcribing: "Konuşma çözümleniyor...",
+    stage_merging: "Sonuçlar birleştiriliyor...",
+    model_cached_tag: "(Yüklü — Hazır)",
+    model_download_tag: "(İndirilecek)",
     btn_process: "Temizle ve Dışa Aktar",
     processing: "İşleniyor...",
 
@@ -335,6 +342,13 @@ window.I18N = {
 
     btn_analyze: "Analyze",
     analyzing: "Analyzing...",
+    stage_acoustic: "Analyzing silences & waveform...",
+    stage_downloading_model: "Downloading AI model (one-time)...",
+    stage_loading_model: "Loading AI model into memory...",
+    stage_transcribing: "Transcribing speech...",
+    stage_merging: "Merging detections...",
+    model_cached_tag: "(Cached — Ready)",
+    model_download_tag: "(Will download)",
     btn_process: "Clean & Export",
     processing: "Processing...",
 

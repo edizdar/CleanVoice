@@ -5,7 +5,7 @@
 <h1 align="center">CleanVoice</h1>
 
 <p align="center">
-  <strong>v1.3.2</strong> &middot; MIT License &middot; <a href="https://www.eroldizdar.tr">Erol Dizdar</a> &middot; <a href="https://github.com/edizdar/CleanVoice/wiki">Wiki (TR / EN)</a>
+  <strong>v1.3.4</strong> &middot; MIT License &middot; <a href="https://www.eroldizdar.tr">Erol Dizdar</a> &middot; <a href="https://github.com/edizdar/CleanVoice/wiki">Wiki (TR / EN)</a>
 </p>
 
 <p align="center">

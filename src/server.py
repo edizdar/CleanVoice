@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
-from src.ai_engine import DEFAULT_FILLERS, get_ai_status, is_ai_available
+from src.ai_engine import DEFAULT_FILLERS, get_ai_status, get_cached_models, is_ai_available
 from src.autocut_features import DEFAULT_PROFANITY
 from src.ffmpeg_utils import (
     OUTPUT_AUDIO_FORMATS,
@@ -56,6 +56,7 @@ def api_info() -> dict[str, Any]:
         "ffmpeg_available": get_ffmpeg_exe() is not None,
         "ai_available": is_ai_available(),
         "ai_status": get_ai_status(),
+        "cached_models": get_cached_models(),
         "supported_extensions": sorted(SUPPORTED_EXTS),
         "output_audio_formats": sorted(OUTPUT_AUDIO_FORMATS),
         "output_video_formats": sorted(OUTPUT_VIDEO_FORMATS),

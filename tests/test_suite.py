@@ -850,6 +850,40 @@ def run_all() -> None:
 
         check("25. v1.3.2 Denoise, Declick & Reset Guard", s25)
 
+        # Scenario 26: v1.3.3 Aggressive Hesitations, Turkish Humm Fillers & Model Cache
+        def s26():
+            from src.ai_engine import get_cached_models
+
+            # 1. Aggressive preset enables acoustic hesitation detection
+            assert PRESETS["aggressive"]["detect_hesitations"] is True, PRESETS["aggressive"]
+            assert PRESETS["aggressive"]["hesitation_sensitivity"] >= 0.6, PRESETS["aggressive"]
+
+            # 2. Turkish hımm / hım / hıı / hııı / ıhm / hmm / mmm filler matching
+            words = [
+                {"word": "hımm", "norm": "hımm", "start": 0.5, "end": 0.9, "probability": 0.8},
+                {"word": "hıı", "norm": "hıı", "start": 1.5, "end": 1.9, "probability": 0.8},
+                {"word": "ıhm", "norm": "ıhm", "start": 2.5, "end": 2.9, "probability": 0.8},
+                {"word": "merhaba", "norm": "merhaba", "start": 3.5, "end": 4.0, "probability": 0.95},
+                {"word": "mmm", "norm": "mmm", "start": 4.5, "end": 4.9, "probability": 0.8},
+            ]
+            matched = match_fillers_from_words(words)
+            labels = [m["label"] for m in matched]
+            assert labels == ["hımm", "hıı", "ıhm", "mmm"], labels
+
+            # 3. /api/info exposes cached_models list
+            info = client.get("/api/info").json()
+            assert isinstance(info.get("cached_models"), list), info
+            assert isinstance(get_cached_models(), list)
+
+            # 4. Stage & cached model i18n keys present
+            i18n_src = (ROOT / "web" / "i18n.js").read_text(encoding="utf-8")
+            for k in ["stage_downloading_model", "stage_loading_model", "stage_transcribing", "model_cached_tag", "model_download_tag"]:
+                assert k in i18n_src, f"Missing i18n key: {k}"
+
+            return f"aggressive_hes=True, fillers={len(matched)}/4, cached={info['cached_models']}"
+
+        check("26. v1.3.3 Aggressive Fillers & Stage Reporting", s26)
+
     passed = sum(1 for _, ok, _ in results if ok)
     total = len(results)
     print(f"\nSUMMARY: {passed}/{total} passed")
