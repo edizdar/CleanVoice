@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cleanvoice"
-version = "1.2.1"
+version = "1.3.2"
 description = "Remove silences, breaths, and filler sounds from audio and video files."
 readme = "README.md"
 license = {text = "MIT"}

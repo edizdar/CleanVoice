@@ -212,7 +212,7 @@ def compute_keep_intervals(
             continue
         seg_start = float(seg["start"])
         seg_end = float(seg["end"])
-        if seg.get("pre_padded", False):
+        if seg.get("pre_padded", False) or seg.get("source") == "manual" or seg.get("type") == "manual":
             seg_pad = 0.0
         elif seg.get("type") == "breath":
             seg_pad = breath_pad
@@ -395,11 +395,14 @@ def _append_audio_post(
     bleep_intervals: list[tuple[float, float]],
     mute_profanity_intervals: list[tuple[float, float]],
     audio_polish: bool = False,
+    denoise: bool = False,
+    denoise_strength: float = 0.5,
+    declick: bool = False,
     out_duration: float = 0.0,
     sample_rate: int = 44100,
     channels: int = 2,
 ) -> bool:
-    """Apply profanity bleep/mute and optional loudness normalization to the audio label."""
+    """Apply profanity bleep/mute, declick, background denoise, and optional loudness normalization."""
     curr = in_label
     changed = False
 
@@ -432,9 +435,25 @@ def _append_audio_post(
         curr = mixed_lbl
         changed = True
 
+    if declick:
+        next_lbl = f"{out_label}_dc"
+        filter_parts.append(f"[{curr}]adeclick[{next_lbl}]")
+        curr = next_lbl
+        changed = True
+
+    if denoise:
+        strength = max(0.0, min(1.0, float(denoise_strength)))
+        nr = round(6.0 + strength * 22.0, 1)
+        nf = round(-50.0 + strength * 25.0, 1)
+        next_lbl = f"{out_label}_dn"
+        filter_parts.append(f"[{curr}]afftdn=nr={nr}:nf={nf}:tn=1[{next_lbl}]")
+        curr = next_lbl
+        changed = True
+
     if audio_polish:
+        sr = max(8000, int(sample_rate))
         next_lbl = f"{out_label}_pl"
-        filter_parts.append(f"[{curr}]highpass=f=80,loudnorm=I=-14:TP=-1.5:LRA=11[{next_lbl}]")
+        filter_parts.append(f"[{curr}]highpass=f=80,loudnorm=I=-14:TP=-1.5:LRA=11,aresample={sr}[{next_lbl}]")
         curr = next_lbl
         changed = True
 
@@ -459,6 +478,9 @@ def export_cleaned_media(
     aspect_ratio: str = "original",
     resize_mode: str = "crop",
     audio_polish: bool = False,
+    denoise: bool = False,
+    denoise_strength: float = 0.5,
+    declick: bool = False,
     ass_path: Path | None = None,
     on_progress: Callable[[int, str], None] | None = None,
 ) -> dict[str, Any]:
@@ -494,7 +516,7 @@ def export_cleaned_media(
         aspect_ratio in ASPECT_DIMENSIONS
         or (ass_path is not None and ass_path.exists() and ass_path.stat().st_size > 10)
     )
-    need_audio_post = bool(bleep_list or mute_prof_list or audio_polish)
+    need_audio_post = bool(bleep_list or mute_prof_list or audio_polish or denoise or declick)
 
     script_path: Path | None = None
     temp_files: list[Path] = []
@@ -542,6 +564,9 @@ def export_cleaned_media(
                 bleep_intervals=bleep_list,
                 mute_profanity_intervals=mute_prof_list,
                 audio_polish=audio_polish,
+                denoise=denoise,
+                denoise_strength=denoise_strength,
+                declick=declick,
                 out_duration=duration,
                 sample_rate=src_sr,
                 channels=src_ch,
@@ -687,6 +712,9 @@ def export_cleaned_media(
                         bleep_intervals=bleep_list,
                         mute_profanity_intervals=mute_prof_list,
                         audio_polish=audio_polish,
+                        denoise=denoise,
+                        denoise_strength=denoise_strength,
+                        declick=declick,
                         out_duration=est_cut_dur,
                         sample_rate=src_sr,
                         channels=src_ch,
@@ -710,6 +738,9 @@ def export_cleaned_media(
                         bleep_intervals=bleep_list,
                         mute_profanity_intervals=mute_prof_list,
                         audio_polish=audio_polish,
+                        denoise=denoise,
+                        denoise_strength=denoise_strength,
+                        declick=declick,
                         out_duration=est_cut_dur,
                         sample_rate=src_sr,
                         channels=src_ch,
@@ -782,6 +813,9 @@ def export_cleaned_media(
                 bleep_intervals=bleep_list,
                 mute_profanity_intervals=mute_prof_list,
                 audio_polish=audio_polish,
+                denoise=denoise,
+                denoise_strength=denoise_strength,
+                declick=declick,
                 out_duration=est_cut_dur,
                 sample_rate=src_sr,
                 channels=src_ch,
@@ -798,6 +832,9 @@ def export_cleaned_media(
                 bleep_intervals=bleep_list,
                 mute_profanity_intervals=mute_prof_list,
                 audio_polish=audio_polish,
+                denoise=denoise,
+                denoise_strength=denoise_strength,
+                declick=declick,
                 out_duration=est_cut_dur,
                 sample_rate=src_sr,
                 channels=src_ch,

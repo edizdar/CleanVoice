@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import os
 import socket
 import sys
@@ -91,7 +92,24 @@ def main() -> int:
 
     set_shutdown_callback(shutdown)
 
-    server_thread = threading.Thread(target=server.run, daemon=True)
+    def _quiet_proactor_reset(loop: asyncio.AbstractEventLoop, context: dict[str, object]) -> None:
+        exc = context.get("exception")
+        if isinstance(exc, ConnectionResetError) and getattr(exc, "winerror", None) == 10054:
+            return
+        if isinstance(exc, OSError) and getattr(exc, "winerror", None) in {10053, 10054}:
+            return
+        loop.default_exception_handler(context)
+
+    def _run_server() -> None:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        loop.set_exception_handler(_quiet_proactor_reset)
+        try:
+            loop.run_until_complete(server.serve())
+        finally:
+            loop.close()
+
+    server_thread = threading.Thread(target=_run_server, daemon=True)
     server_thread.start()
 
     _wait_for_server(url, timeout_sec=15.0)

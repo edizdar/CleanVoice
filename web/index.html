@@ -17,7 +17,7 @@
         <div class="brand-text">
           <div class="brand-title-row">
             <span class="brand-name">CleanVoice</span>
-            <span class="version-badge" id="versionBadge">v1.2.1</span>
+            <span class="version-badge" id="versionBadge">v1.3.2</span>
           </div>
           <span class="brand-sub" data-i18n="app_tagline">Ses ve video temizleyici</span>
         </div>
@@ -168,6 +168,21 @@
             <input type="checkbox" id="audioPolish" />
             <span data-i18n="audio_polish_label">Ses İyileştirme (-14 LUFS + 80 Hz filtre)</span>
           </label>
+          <label class="checkbox-row" style="margin-top:4px;">
+            <input type="checkbox" id="denoiseToggle" />
+            <span data-i18n="denoise_label">Arkaplan gürültüsünü temizle (afftdn)</span>
+          </label>
+          <div id="denoiseStrengthWrap" class="hidden" style="margin-top:2px;">
+            <label class="field-label" for="denoiseStrength">
+              <span data-i18n="denoise_strength_label">Gürültü Temizleme Gücü</span>
+              <span class="field-value" id="denoiseStrengthVal">50%</span>
+            </label>
+            <input type="range" id="denoiseStrength" min="0.1" max="1.0" step="0.05" value="0.5" />
+          </div>
+          <label class="checkbox-row" style="margin-top:4px;">
+            <input type="checkbox" id="declickToggle" />
+            <span data-i18n="declick_label">Cızırtı / çıt seslerini temizle (adeclick)</span>
+          </label>
         </div>
       </div>
 
@@ -293,11 +308,98 @@
         </div>
       </div>
 
-      <div class="waveform-wrap">
-        <canvas id="waveformCanvas" width="1100" height="150"></canvas>
+      <div id="timelinePlayerStage">
+        <div id="previewVideoWrap" class="preview-video-wrap hidden">
+          <video id="previewVideo" preload="metadata" playsinline></video>
+        </div>
+        <audio id="previewAudio" class="hidden" preload="metadata"></audio>
       </div>
 
-      <audio id="previewAudio" class="hidden" controls preload="metadata" style="width:100%; margin:8px 0;"></audio>
+      <div id="timelineTransport" class="timeline-toolbar">
+        <div class="tl-group">
+          <button type="button" class="btn btn-primary btn-sm" id="tlPlayPauseBtn" data-i18n="tl_play">Oynat</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="tlBack5Btn">-5s</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="tlFwd5Btn">+5s</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="tlPrevCutBtn" data-i18n="tl_prev_cut">Önceki Kesim</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="tlNextCutBtn" data-i18n="tl_next_cut">Sonraki Kesim</button>
+        </div>
+        <div class="tl-group">
+          <label class="skip-cuts-pill">
+            <input type="checkbox" id="tlSkipCuts" />
+            <span data-i18n="tl_skip_cuts">Kesimleri Atlayarak Önizle</span>
+          </label>
+          <div class="tl-time-readout" id="tlTimeReadout">00:00.00 / 00:00.00</div>
+        </div>
+      </div>
+
+      <div id="timelineControls" class="timeline-toolbar">
+        <div class="tl-group tl-tool-group">
+          <button type="button" class="btn btn-secondary btn-sm active" id="tlToolSelect" data-i18n="tl_tool_select">Seç / Kenar Sürükle</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="tlToolAdd" data-i18n="tl_tool_add">Manuel Kesim Ekle</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="tlQuickAddBtn" data-i18n="tl_quick_add">+ Buraya Kesim Ekle</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="tlUndoBtn" disabled data-i18n="tl_undo">Geri Al</button>
+        </div>
+        <div class="tl-group tl-zoom-group">
+          <button type="button" class="btn btn-secondary btn-sm" id="tlZoomOutBtn">&minus;</button>
+          <input type="range" id="tlZoomRange" min="1" max="40" step="0.5" value="1" aria-label="Zoom" />
+          <button type="button" class="btn btn-secondary btn-sm" id="tlZoomInBtn">+</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="tlZoomFitBtn">1x</button>
+          <span class="field-value tl-zoom-val" id="tlZoomVal">1.0x</span>
+        </div>
+      </div>
+
+      <div class="waveform-wrap">
+        <canvas id="timelineMinimapCanvas" width="1100" height="28"></canvas>
+        <canvas id="waveformCanvas" width="1100" height="236"></canvas>
+        <div class="tl-help-row">
+          <span class="hint" data-i18n="tl_canvas_hint">Kesime tıklayıp kenarlarını sürükleyin · Shift+Sürükle: Manuel kesim · Ctrl+Tekerlek: Yakınlaştır · Alt şeride tıklayarak temizlenmiş akışta atlayın</span>
+          <span class="tl-hover-time" id="tlHoverTime"></span>
+        </div>
+      </div>
+
+      <div id="segmentInspector" class="segment-inspector">
+        <span id="inspEmpty" class="hint" style="margin:0;" data-i18n="tl_insp_empty">Manuel düzeltme için zaman çizelgesinden bir kesime tıklayın veya 'Manuel Kesim Ekle' modunda sürükleyin.</span>
+        <div id="inspFields" class="insp-fields hidden">
+          <span class="seg-badge" id="inspBadge"></span>
+          <select id="inspType" class="insp-select">
+            <option value="manual" data-i18n="type_manual">Manuel</option>
+            <option value="silence" data-i18n="type_silence">Sessizlik</option>
+            <option value="breath" data-i18n="type_breath">Nefes</option>
+            <option value="filler" data-i18n="type_filler">Doldurma</option>
+            <option value="repeat" data-i18n="type_repeat">Tekrar</option>
+            <option value="profanity" data-i18n="type_profanity">Küfür</option>
+          </select>
+          <label class="insp-num">
+            <span data-i18n="tl_insp_start">Başlangıç (sn)</span>
+            <input type="number" id="inspStart" step="0.01" min="0" />
+          </label>
+          <label class="insp-num">
+            <span data-i18n="tl_insp_end">Bitiş (sn)</span>
+            <input type="number" id="inspEnd" step="0.01" min="0" />
+          </label>
+          <span class="seg-time" id="inspDur">0.00s</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="inspPlayBtn" data-i18n="segment_preview">Dinle</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="inspSeamBtn" data-i18n="tl_preview_seam">Geçişi Dinle</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="inspToggleBtn" data-i18n="tl_undo_cut">Kesmeyi Geri Al</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="inspDeleteBtn" data-i18n="tl_remove_marker" data-i18n-title="tl_remove_marker_tip">İşareti Kaldır</button>
+        </div>
+        <div id="selFields" class="insp-fields hidden">
+          <span class="seg-badge selection" data-i18n="tl_sel_badge">Seçili Alan</span>
+          <label class="insp-num">
+            <span data-i18n="tl_insp_start">Başlangıç (sn)</span>
+            <input type="number" id="selStart" step="0.01" min="0" />
+          </label>
+          <label class="insp-num">
+            <span data-i18n="tl_insp_end">Bitiş (sn)</span>
+            <input type="number" id="selEnd" step="0.01" min="0" />
+          </label>
+          <span class="seg-time" id="selDur">0.00s</span>
+          <button type="button" class="btn btn-secondary btn-sm" id="selPlayBtn" data-i18n="tl_sel_play">Seçimi Dinle</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="selSeamBtn" data-i18n="tl_preview_seam">Geçişi Dinle</button>
+          <button type="button" class="btn btn-cut btn-sm" id="selCutBtn" data-i18n="tl_sel_cut">Seçimi Kes</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="selClearBtn" data-i18n="tl_sel_clear">İptal</button>
+        </div>
+      </div>
 
       <div class="legend-row">
         <div class="legend-items">
@@ -306,6 +408,7 @@
           <span><span class="dot dot-filler"></span><span data-i18n="legend_filler">Doldurma</span> (<strong id="countFiller">0</strong>)</span>
           <span><span class="dot dot-repeat"></span><span data-i18n="legend_repeat">Tekrar</span> (<strong id="countRepeat">0</strong>)</span>
           <span><span class="dot dot-profanity"></span><span data-i18n="legend_profanity">Küfür</span> (<strong id="countProfanity">0</strong>)</span>
+          <span><span class="dot dot-manual"></span><span data-i18n="legend_manual">Manuel</span> (<strong id="countManual">0</strong>)</span>
         </div>
 
         <div class="filter-pills" id="filterPills">
@@ -315,6 +418,7 @@
           <button type="button" class="pill" data-filter="filler" data-i18n="type_filler">Doldurma</button>
           <button type="button" class="pill" data-filter="repeat" data-i18n="type_repeat">Tekrar</button>
           <button type="button" class="pill" data-filter="profanity" data-i18n="type_profanity">Küfür</button>
+          <button type="button" class="pill" data-filter="manual" data-i18n="type_manual">Manuel</button>
         </div>
       </div>
 
@@ -399,7 +503,7 @@
   </main>
 
   <footer class="app-footer">
-    <span>CleanVoice <span id="footerVersion">v1.2.1</span></span>
+    <span>CleanVoice <span id="footerVersion">v1.3.2</span></span>
     <span><strong id="footerAuthor">Erol Dizdar</strong> &middot; <a id="footerUrl" href="https://www.eroldizdar.tr" target="_blank" rel="noopener noreferrer">https://www.eroldizdar.tr</a></span>
     <span data-i18n="footer_license">MIT Lisansı</span>
   </footer>
@@ -411,14 +515,14 @@
         <img src="/assets/logo.svg" alt="CleanVoice" class="modal-logo" />
         <div>
           <h3 id="aboutModalTitle" data-i18n="about_title">CleanVoice Hakkında</h3>
-          <span class="version-badge" id="aboutVersion">v1.2.1</span>
+          <span class="version-badge" id="aboutVersion">v1.3.2</span>
         </div>
       </div>
       <p style="font-size:0.88rem; color:var(--text-muted); margin:0;" data-i18n="about_desc">
         Ses ve video kayıtlarındaki gereksiz duraklamaları, nefesleri, düşünme seslerini, tekrar çekimleri ve küfürleri temizleyen; otomatik altyazı, bölüm, viral klip ve Premiere/Resolve dışa aktarma sunan yerel stüdyo aracı.
       </p>
       <div class="modal-meta">
-        <span data-i18n="about_version">Sürüm</span><strong id="aboutVersionText">v1.2.1</strong>
+        <span data-i18n="about_version">Sürüm</span><strong id="aboutVersionText">v1.3.2</strong>
         <span data-i18n="about_developer">Geliştirici</span><strong>Erol Dizdar</strong>
         <span data-i18n="about_website">Web Sitesi</span><a href="https://www.eroldizdar.tr" target="_blank" rel="noopener noreferrer">https://www.eroldizdar.tr</a>
         <span data-i18n="about_license">Lisans</span><span>MIT</span>

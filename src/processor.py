@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from src.acoustic_engine import estimate_optimal_threshold, run_acoustic_analysis
+from src.acoustic_engine import detect_trailing_steady_fillers, estimate_optimal_threshold, run_acoustic_analysis
 from src.ai_engine import match_fillers_from_words, transcribe_words
 from src.autocut_features import (
     detect_profanity,
@@ -110,7 +110,7 @@ PRESETS: dict[str, dict[str, Any]] = {
     },
 }
 
-_TYPE_PRIORITY = {"profanity": 4, "repeat": 3, "filler": 2, "breath": 1, "silence": 0}
+_TYPE_PRIORITY = {"manual": 5, "profanity": 4, "repeat": 3, "filler": 2, "breath": 1, "silence": 0}
 
 
 @dataclass
@@ -342,6 +342,18 @@ class SessionManager:
                 raw_custom = str(options.get("custom_fillers", "") or "")
                 custom_list = [w.strip() for w in raw_custom.replace(";", ",").split(",") if w.strip()]
                 filler_segs = match_fillers_from_words(words, custom_fillers=custom_list)
+                tail_fillers = detect_trailing_steady_fillers(
+                    sess.wav_path,
+                    words,
+                    acoustic.get("vad_segments") or [],
+                    effective_silence_db=float(acoustic.get("effective_silence_db", -45.0)),
+                )
+                for tf in tail_fillers:
+                    if not any(
+                        tf["start"] <= f["end"] + 0.05 and tf["end"] >= f["start"] - 0.05
+                        for f in filler_segs
+                    ):
+                        filler_segs.append(tf)
                 ai_segments.extend(filler_segs)
                 ai_info["filler_count"] = len(filler_segs)
 
@@ -387,7 +399,7 @@ class SessionManager:
         sess.srt_content = generate_srt(words)
         sess.vtt_content = generate_vtt(words)
 
-        counts = {"silence": 0, "breath": 0, "filler": 0, "repeat": 0, "profanity": 0}
+        counts = {"silence": 0, "breath": 0, "filler": 0, "repeat": 0, "profanity": 0, "manual": 0}
         for s in merged:
             t = s.get("type", "silence")
             counts[t] = counts.get(t, 0) + 1
@@ -445,8 +457,35 @@ class SessionManager:
                     except Exception:
                         pass
 
-                all_segments = options.get("segments")
-                if not isinstance(all_segments, list):
+                raw_segments = options.get("segments")
+                if isinstance(raw_segments, list):
+                    dur_total = float(sess.media_info["duration"])
+                    sanitized: list[dict[str, Any]] = []
+                    for item in raw_segments:
+                        if not isinstance(item, dict):
+                            continue
+                        try:
+                            st = max(0.0, min(dur_total, float(item.get("start", 0.0))))
+                            en = max(0.0, min(dur_total, float(item.get("end", 0.0))))
+                        except (TypeError, ValueError):
+                            continue
+                        if en - st < 0.04:
+                            continue
+                        stype = str(item.get("type", "silence"))
+                        ssrc = str(item.get("source", "acoustic"))
+                        is_manual = stype == "manual" or ssrc == "manual"
+                        clean_seg = dict(item)
+                        clean_seg["start"] = round(st, 3)
+                        clean_seg["end"] = round(en, 3)
+                        clean_seg["type"] = stype
+                        clean_seg["label"] = str(item.get("label", stype))
+                        clean_seg["source"] = ssrc
+                        clean_seg["enabled"] = bool(item.get("enabled", True))
+                        clean_seg["pre_padded"] = True if is_manual else bool(item.get("pre_padded", False))
+                        sanitized.append(clean_seg)
+                    all_segments = sanitized
+                    sess.segments = sanitized
+                else:
                     all_segments = sess.segments
 
                 profanity_mode = str(options.get("profanity_mode", "bleep")).lower()
@@ -463,6 +502,9 @@ class SessionManager:
                 auto_zoom = bool(options.get("auto_zoom", False))
                 zoom_factor = float(options.get("zoom_factor", 1.15))
                 audio_polish = bool(options.get("audio_polish", False))
+                denoise = bool(options.get("denoise", False))
+                denoise_strength = float(options.get("denoise_strength", 0.5))
+                declick = bool(options.get("declick", False))
                 burn_captions = bool(options.get("burn_captions", False))
                 caption_style = str(options.get("caption_style", "social")).lower()
 
@@ -508,6 +550,9 @@ class SessionManager:
                     aspect_ratio=aspect_ratio,
                     resize_mode=resize_mode,
                     audio_polish=audio_polish,
+                    denoise=denoise,
+                    denoise_strength=denoise_strength,
+                    declick=declick,
                     ass_path=ass_path,
                     on_progress=_cb,
                 )

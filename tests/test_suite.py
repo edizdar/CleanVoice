@@ -711,6 +711,145 @@ def run_all() -> None:
 
         check("22. v1.2.1 Audit Regression Guards", s22)
 
+        # Scenario 23: v1.3.0 Dual Timeline & Manual Edit Guards
+        def s23():
+            import numpy as np
+            from src.acoustic_engine import compute_waveform_peaks
+
+            # 1. High-resolution peaks & empty array guard
+            assert compute_waveform_peaks(np.zeros(0, dtype=np.float32), num_bars=2400) == []
+            synth = np.sin(np.linspace(0, 400, 160000, dtype=np.float32))
+            pks = compute_waveform_peaks(synth, num_bars=2400)
+            assert len(pks) == 2400 and max(pks) == 1.0 and min(pks) >= 0.0, (len(pks), max(pks))
+
+            # 2. /api/analyze returns >= 1200 peaks
+            _, up_t = _upload(client, fx["mixed_wav"])
+            sid_t = up_t["session_id"]
+            an_t = client.post(f"/api/analyze/{sid_t}", json={"use_ai": False}).json()
+            assert len(an_t["peaks"]) >= 1200, len(an_t["peaks"])
+
+            # 3. compute_keep_intervals cuts exact WYSIWYG boundaries for manual cuts (even without pre_padded)
+            man_segs = [
+                {"start": 1.0, "end": 2.0, "type": "manual", "source": "manual", "enabled": True, "pre_padded": True},
+                {"start": 3.0, "end": 3.5, "type": "manual", "enabled": True},
+            ]
+            _, eff_m = compute_keep_intervals(man_segs, duration=6.0, padding_ms=250)
+            assert len(eff_m) == 2, eff_m
+            assert abs((eff_m[0][1] - eff_m[0][0]) - 1.0) < 0.02, eff_m
+            assert abs((eff_m[1][1] - eff_m[1][0]) - 0.5) < 0.02, eff_m
+
+            # 4. merge_detected_segments prioritizes manual over profanity/silence
+            m_man = merge_detected_segments([
+                {"start": 1.0, "end": 2.0, "type": "silence", "label": "silence", "enabled": True, "source": "acoustic", "pre_padded": True},
+                {"start": 1.2, "end": 1.8, "type": "manual", "label": "manual", "enabled": True, "source": "manual", "pre_padded": True},
+            ])
+            assert len(m_man) == 1 and m_man[0]["type"] == "manual" and m_man[0]["start"] == 1.0 and m_man[0]["end"] == 2.0, m_man
+
+            # 5. End-to-end /api/process with manual cut trims accurately
+            orig_dur = float(up_t["media_info"]["duration"])
+            cut_len = min(1.0, orig_dur * 0.25)
+            proc_r = client.post(f"/api/process/{sid_t}", json={
+                "mode": "cut",
+                "output_format": "wav",
+                "padding_ms": 200,
+                "segments": [{"start": 0.5, "end": 0.5 + cut_len, "type": "manual", "label": "manual", "source": "manual", "enabled": True, "pre_padded": True}],
+            })
+            assert proc_r.status_code == 200, proc_r.text
+            job = _wait_job(client, proc_r.json()["job_id"])
+            assert job["state"] == "done", job
+            expected_clean = orig_dur - cut_len
+            assert abs(job["stats"]["cleaned_duration"] - expected_clean) < 0.15, (job["stats"], expected_clean)
+
+            # 6. audio_polish preserves source sample rate (44100 Hz stays 44100 Hz, not 96000 Hz)
+            sr_wav = tmp / "sr44100.wav"
+            _ff(["-f", "lavfi", "-i", "sine=f=440:r=44100:d=3", "-ac", "1", str(sr_wav)])
+            sr_out = tmp / "sr44100_polish.wav"
+            export_cleaned_media(sr_wav, sr_out, probe_media(sr_wav), segments=[], mode="mute", audio_polish=True)
+            sr_info = probe_media(sr_out)
+            assert int(sr_info["sample_rate"]) == 44100, sr_info
+
+            return f"peaks={len(an_t['peaks'])}, manual_cut={job['stats']['cleaned_duration']:.2f}s/{orig_dur:.2f}s, polish_sr={sr_info['sample_rate']}Hz"
+
+        check("23. v1.3.0 Dual Timeline & Manual Edit Guards", s23)
+
+        # Scenario 24: v1.3.1 Trailing Steady Filler & Timeline UX Guards
+        def s24():
+            from src.acoustic_engine import detect_trailing_steady_fillers, run_acoustic_analysis
+
+            # 1. Synthetic WAV: 1.0s spoken word area + 0.50s steady ~1550 Hz vowel tail + 0.5s silence
+            tail_wav = tmp / "tail_filler.wav"
+            _ff([
+                "-f", "lavfi", "-i", "sine=f=440:r=16000:d=1.0",
+                "-f", "lavfi", "-i", "sine=f=1550:r=16000:d=0.50",
+                "-f", "lavfi", "-i", "anullsrc=r=16000:cl=mono:d=0.5",
+                "-filter_complex", "[0:a]volume=0.90[a0];[1:a]volume=0.45[a1];[2:a]volume=1.0[a2];[a0][a1][a2]concat=n=3:v=0:a=1[a]",
+                "-map", "[a]", "-ar", "16000", "-ac", "1", str(tail_wav),
+            ])
+            words_ok = [{"word": "Arkadaşlar", "norm": "arkadaşlar", "start": 0.1, "end": 0.98, "probability": 0.9}]
+            tf = detect_trailing_steady_fillers(tail_wav, words_ok, vad_segments=[(0.0, 1.50)], effective_silence_db=-45.0)
+            assert len(tf) == 1, tf
+            assert tf[0]["type"] == "filler" and tf[0].get("pre_padded") is True, tf[0]
+            assert 0.95 <= tf[0]["start"] <= 1.15 and 1.35 <= tf[0]["end"] <= 1.52, tf[0]
+
+            # 2. VAD block with zero Whisper words (pure music/tone) -> zero false positives
+            tf_empty = detect_trailing_steady_fillers(tail_wav, [], vad_segments=[(0.0, 1.50)], effective_silence_db=-45.0)
+            assert tf_empty == [], tf_empty
+
+            # 3. run_acoustic_analysis exposes vad_segments
+            ac = run_acoustic_analysis(tail_wav, duration=2.0, use_vad=False, detect_breaths=False)
+            assert "vad_segments" in ac and isinstance(ac["vad_segments"], list), ac.keys()
+
+            # 4. UI guards for Selection Cut, Cut/Undo Cut, Remove Marker
+            html_s = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+            app_s = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
+            for tok in ["selFields", "selCutBtn", "tl_undo_cut", "tl_remove_marker"]:
+                assert tok in html_s, f"Missing in HTML: {tok}"
+            for tok in ["tl_cut_btn", "tl_undo_cut", "maybe-select", "tl_saved_zone"]:
+                assert tok in app_s, f"Missing in app.js: {tok}"
+
+            return f"tail={tf[0]['start']:.2f}-{tf[0]['end']:.2f}s, music_guard=OK, ui_guards=OK"
+
+        check("24. v1.3.1 Trailing Filler & Timeline UX Guards", s24)
+
+        # Scenario 25: v1.3.2 Background Denoise (afftdn), Declick (adeclick) & Asyncio Reset Guard
+        def s25():
+            # 1. Export synthetic noisy audio with denoise + declick + audio_polish
+            noisy_wav = tmp / "noisy.wav"
+            _ff([
+                "-f", "lavfi", "-i", "sine=f=440:r=44100:d=2.5",
+                "-f", "lavfi", "-i", "anoisesrc=color=pink:amplitude=0.05:r=44100:d=2.5",
+                "-filter_complex", "[0:a][1:a]amix=inputs=2:duration=first:normalize=0[a]",
+                "-map", "[a]", "-ac", "1", str(noisy_wav),
+            ])
+            dn_out = tmp / "denoised.wav"
+            stats = export_cleaned_media(
+                noisy_wav, dn_out, probe_media(noisy_wav),
+                segments=[], mode="mute",
+                denoise=True, denoise_strength=0.6, declick=True, audio_polish=True,
+            )
+            assert dn_out.exists() and dn_out.stat().st_size > 1000, stats
+            dn_info = probe_media(dn_out)
+            assert dn_info["has_audio"] and int(dn_info["sample_rate"]) == 44100, dn_info
+
+            # 2. Same filter chain via /api/process/{sid}
+            _, up_n = _upload(client, noisy_wav)
+            sid_n = up_n["session_id"]
+            pr = client.post(f"/api/process/{sid_n}", json={
+                "mode": "cut", "output_format": "wav",
+                "denoise": True, "denoise_strength": 0.5, "declick": True,
+                "segments": [],
+            })
+            assert pr.status_code == 200, pr.text
+            job = _wait_job(client, pr.json()["job_id"])
+            assert job["state"] == "done", job
+
+            # 3. Verify WinError 10054 suppression handler exists in main.py
+            main_src = (ROOT / "src" / "main.py").read_text(encoding="utf-8")
+            assert "_quiet_proactor_reset" in main_src and "10054" in main_src
+            return f"denoise+declick={dn_info['duration']:.2f}s @ {dn_info['sample_rate']}Hz, api=OK, winerror_guard=OK"
+
+        check("25. v1.3.2 Denoise, Declick & Reset Guard", s25)
+
     passed = sum(1 for _, ok, _ in results if ok)
     total = len(results)
     print(f"\nSUMMARY: {passed}/{total} passed")

@@ -147,7 +147,13 @@ def _run_transcribe(
         str(wav_path),
         language=lang_arg,
         word_timestamps=True,
-        vad_filter=False,
+        vad_filter=True,
+        vad_parameters={
+            "threshold": 0.25,
+            "min_speech_duration_ms": 100,
+            "min_silence_duration_ms": 400,
+            "speech_pad_ms": 250,
+        },
         initial_prompt=prompt,
         condition_on_previous_text=False,
     )

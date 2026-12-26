@@ -5,7 +5,7 @@
 <h1 align="center">CleanVoice</h1>
 
 <p align="center">
-  <strong>v1.2.1</strong> &middot; MIT License &middot; <a href="https://www.eroldizdar.tr">Erol Dizdar</a> &middot; <a href="https://github.com/edizdar/CleanVoice/wiki">Wiki (TR / EN)</a>
+  <strong>v1.3.2</strong> &middot; MIT License &middot; <a href="https://www.eroldizdar.tr">Erol Dizdar</a> &middot; <a href="https://github.com/edizdar/CleanVoice/wiki">Wiki (TR / EN)</a>
 </p>
 
 <p align="center">
@@ -35,7 +35,9 @@
   - **AutoResize:** `9:16` (Reels/Shorts/TikTok), `1:1` (Kare), `4:5` (Dikey) dönüşümü (**Kırp** / **Bulanık Arka Plan**).
   - **AutoChapters & AutoViral:** Kopyalanabilir YouTube bölüm listesi ve tek tıkla `9:16` kısa klip dışa aktarma.
   - **Audio Polish:** `-14 LUFS` ses dengeleme ve `80 Hz` yüksek geçiren gürültü filtresi.
+  - **Arkaplan & Cızırtı Temizleme (v1.3.2):** FFmpeg `afftdn` tabanlı ayarlanabilir dip/arkaplan gürültüsü azaltma (`0–100%`) ve `adeclick` ile çıt/cızırtı giderme.
   - **NLE Dışa Aktarma:** Adobe Premiere Pro ve DaVinci Resolve uyumlu **CMX 3600 EDL** ve **FCPXML** zaman çizelgesi dışa aktarma.
+- **Çift Zaman Çizelgesi & Manuel Düzenleme (v1.3.0):** Orijinal ve temizlenmiş akışı birlikte gösteren çift şeritli zaman çizelgesi, `1x`–`40x` yakınlaştırma ve kaydırma minimap'i, canlı senkronize oynatma imleci, **Kesimleri Atlayarak Önizleme**, kenar sürükleyerek kesim kırpma, manuel kesim ekleme/silme, geçiş dinleme ve geri alma (`Ctrl+Z`).
 - **Etkileşimli Dalga Formu & Metin Editörü:** Normal kelimeye tıklayarak o ana atlama, üstü çizili kelimeye tıklayarak kesmeyi açıp kapatma, arama ve *"Yalnızca işaretliler"* filtresi.
 - **Çift Dil (TR / EN) & Güncelleme Kontrolü:** Bayraksız `TR` / `EN` dil seçici ve çevrimdışı sessiz GitHub Releases sürüm kontrolü.
 
@@ -83,7 +85,9 @@ build_exe.bat
   - **AutoResize:** Convert to `9:16` (Reels/Shorts/TikTok), `1:1` (Square), or `4:5` (Portrait) with **Crop** or **Blur Fill**.
   - **AutoChapters & AutoViral:** Ready-to-copy YouTube chapter timestamps and one-click `9:16` highlight clip export.
   - **Audio Polish:** `-14 LUFS` loudness normalization + `80 Hz` highpass filter.
+  - **Denoise & Declick (v1.3.2):** Adjustable FFmpeg `afftdn` background noise reduction (`0–100%`) and `adeclick` crackle/click removal.
   - **NLE Export:** **CMX 3600 EDL** and **FCPXML** timeline export for Adobe Premiere Pro and DaVinci Resolve.
+- **Dual Timeline & Manual Editing (v1.3.0):** Original and compacted cleaned tracks with dynamic time ruler, `1x`–`40x` zoom & pan minimap, synced live playhead with video/audio preview, **Skip Cuts Preview**, draggable cut edge trimming, manual cut add/delete, seam preview, and undo (`Ctrl+Z`).
 - **Interactive Waveform & Transcript Editor:** Click normal words to seek, click strikethrough words to toggle cuts, search, and filter *"Flagged only"*.
 - **Bilingual (TR / EN) & Update Check:** Built-in `TR` / `EN` language toggle and non-blocking offline-safe GitHub Releases check.
 

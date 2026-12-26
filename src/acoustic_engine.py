@@ -40,13 +40,19 @@ def load_wav_mono(wav_path: Path) -> tuple[np.ndarray, int]:
     return samples, sr
 
 
-def compute_waveform_peaks(samples: np.ndarray, num_bars: int = 600) -> list[float]:
+def compute_waveform_peaks(samples: np.ndarray, num_bars: int = 2400) -> list[float]:
     """Compute normalized peak amplitudes in [0.0, 1.0] for UI waveform canvas."""
     if samples.size == 0 or num_bars <= 0:
         return []
-    count = min(num_bars, samples.size)
-    chunks = np.array_split(np.abs(samples), count)
-    peaks = np.array([float(chunk.max()) if chunk.size else 0.0 for chunk in chunks], dtype=np.float32)
+    count = min(int(num_bars), samples.size)
+    edges = np.linspace(0, samples.size, count + 1, dtype=np.int64)
+    peaks = np.empty(count, dtype=np.float32)
+    for i in range(count):
+        s = samples[edges[i] : edges[i + 1]]
+        if s.size > 0:
+            peaks[i] = max(abs(float(s.min())), abs(float(s.max())))
+        else:
+            peaks[i] = 0.0
     max_peak = float(peaks.max()) if peaks.size else 0.0
     if max_peak > 1e-6:
         peaks = peaks / max_peak
@@ -282,7 +288,8 @@ def run_acoustic_analysis(
 ) -> dict[str, Any]:
     """AutoCut speech-first pipeline: threshold/VAD -> bridge short gaps -> drop blips -> pad -> invert."""
     samples, sr = load_wav_mono(wav_path)
-    peaks = compute_waveform_peaks(samples, num_bars=600)
+    peak_bars = min(3600, max(1200, int(duration * 20)))
+    peaks = compute_waveform_peaks(samples, num_bars=peak_bars)
 
     if samples.size == 0:
         return {
@@ -291,6 +298,7 @@ def run_acoustic_analysis(
             "effective_silence_db": silence_threshold_db,
             "noise_floor_db": -90.0,
             "vad_used": False,
+            "vad_segments": [],
         }
 
     feats = _frame_features(samples, sr)
@@ -302,6 +310,7 @@ def run_acoustic_analysis(
             "effective_silence_db": silence_threshold_db,
             "noise_floor_db": -90.0,
             "vad_used": False,
+            "vad_segments": [],
         }
 
     hop_sec = float(feats["hop_sec"][0])
@@ -320,6 +329,7 @@ def run_acoustic_analysis(
     speech_mask = db >= effective_silence_db
     vad_mask = np.zeros(db.size, dtype=bool)
     vad_used = False
+    vad_segs: list[tuple[float, float]] | None = None
     if use_vad:
         vad_segs = detect_vad_speech(
             samples,
@@ -445,7 +455,7 @@ def run_acoustic_analysis(
     # Step 5: Optional acoustic hesitation hum detection (off by default)
     if detect_hesitations and hesitation_sensitivity > 0.01:
         sens = max(0.0, min(1.0, float(hesitation_sensitivity)))
-        voiced_mask = speech_mask & (flatness < 0.08) & (centroid > 180.0) & (centroid < 1300.0)
+        voiced_mask = speech_mask & (flatness < 0.08) & (centroid > 180.0) & (centroid < 1900.0)
         win_frames = max(6, int(0.18 / hop_sec))
         candidate_runs = _runs_from_mask(voiced_mask, hop_sec, min_sec=0.22, max_sec=1.35)
         for hs, he in candidate_runs:
@@ -486,4 +496,78 @@ def run_acoustic_analysis(
         "effective_silence_db": round(effective_silence_db, 1),
         "noise_floor_db": round(noise_floor_db, 1),
         "vad_used": vad_used,
+        "vad_segments": vad_segs or [],
     }
+
+
+def detect_trailing_steady_fillers(
+    wav_path: Path,
+    words: list[dict[str, Any]],
+    vad_segments: list[tuple[float, float]],
+    effective_silence_db: float = -45.0,
+) -> list[dict[str, Any]]:
+    """Detect untranscribed steady-vowel filler tails right after the last word in a VAD block."""
+    samples, sr = load_wav_mono(wav_path)
+    if samples.size == 0 or not words or not vad_segments:
+        return []
+
+    found: list[dict[str, Any]] = []
+    db_floor = max(float(effective_silence_db) + 8.0, -38.0)
+
+    for vs, ve in vad_segments:
+        in_block = [w for w in words if float(w["end"]) > vs and float(w["start"]) < ve]
+        if not in_block:
+            continue
+        last_w = max(in_block, key=lambda w: float(w["end"]))
+        tail_start = float(last_w["end"])
+        if ve - tail_start < 0.30:
+            continue
+        s0 = max(0, int(tail_start * sr))
+        s1 = min(samples.size, int(ve * sr))
+        if s1 - s0 < int(0.28 * sr):
+            continue
+
+        feats = _frame_features(samples[s0:s1], sr)
+        db = feats["db"]
+        if db.size < 20:
+            continue
+        flat = feats["flatness"]
+        cent = feats["centroid"]
+        hop_sec = float(feats["hop_sec"][0])
+
+        vowel_mask = (db >= db_floor) & (flat < 0.02) & (cent >= 200.0) & (cent <= 2200.0)
+        if int(vowel_mask.sum()) < 20:
+            continue
+        med_db = float(np.median(db[vowel_mask]))
+        med_c = float(np.median(cent[vowel_mask]))
+        steady_mask = (
+            vowel_mask
+            & (db <= med_db + 8.0)
+            & (np.abs(cent - med_c) <= max(250.0, med_c * 0.30))
+        )
+
+        for rs, re_ in _runs_from_mask(steady_mask, hop_sec, min_sec=0.25, max_sec=2.5):
+            si = max(0, int(rs / hop_sec))
+            ei = min(db.size, int(re_ / hop_sec))
+            if ei <= si:
+                continue
+            sc = cent[si:ei]
+            sd = db[si:ei]
+            core_c = sc[2:-2] if sc.size > 8 else sc
+            core_d = sd[2:-2] if sd.size > 8 else sd
+            cv = float(np.std(core_c) / (np.mean(core_c) + 1e-6))
+            dstd = float(np.std(core_d))
+            if cv < 0.16 and dstd < 4.5:
+                found.append(
+                    {
+                        "start": round(tail_start + rs, 3),
+                        "end": round(tail_start + re_, 3),
+                        "type": "filler",
+                        "label": "hesitation",
+                        "confidence": 0.78,
+                        "enabled": True,
+                        "source": "ai",
+                        "pre_padded": True,
+                    }
+                )
+    return found
